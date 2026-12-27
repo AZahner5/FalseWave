@@ -18,6 +18,7 @@ import {
   youtubePosts,
 } from "@/lib/admin/store";
 import { isKnownDeletedYoutubeId, youtubeVideoExists } from "@/lib/admin/youtube";
+import { refreshFollowers, refreshFollowersIfDue } from "@/lib/admin/follower-sync";
 import { sql } from "@/lib/db";
 
 const refreshLock = globalThis as unknown as { adminRefresh?: Promise<void> };
@@ -94,7 +95,7 @@ export function manualCooldownRemaining(lastRefreshAt: string | null): number {
   return Math.max(0, MANUAL_REFRESH_COOLDOWN_MS - (Date.now() - Date.parse(lastRefreshAt)));
 }
 
-export async function refreshSocialAnalytics(options: { manual?: boolean; force?: boolean } = {}): Promise<RefreshResult> {
+async function refreshBufferPosts(options: { manual?: boolean; force?: boolean } = {}): Promise<RefreshResult> {
   if (refreshLock.adminRefresh) {
     await refreshLock.adminRefresh;
     const state = await getSyncState();
@@ -147,7 +148,28 @@ export async function refreshSocialAnalytics(options: { manual?: boolean; force?
   return { ok: Boolean(latest.lastRefreshOk), error: latest.lastError ?? undefined };
 }
 
+export async function refreshSocialAnalytics(options: { manual?: boolean; force?: boolean } = {}): Promise<RefreshResult> {
+  let bufferResult: RefreshResult = { ok: true, skipped: true };
+  try {
+    bufferResult = await refreshBufferPosts(options);
+  } catch (error) {
+    bufferResult = {
+      ok: false,
+      error: error instanceof Error ? error.message : "Refresh failed.",
+    };
+  }
+
+  try {
+    await refreshFollowers({ manual: Boolean(options.manual || options.force), force: options.force });
+  } catch (error) {
+    console.error("follower refresh failed", error);
+  }
+
+  return bufferResult;
+}
+
 export async function refreshIfDue(): Promise<void> {
   await refreshSocialAnalytics({ manual: false });
+  await refreshFollowersIfDue();
 }
 

@@ -37,7 +37,14 @@ Buffer:
 - The saved key is encrypted at rest with AES-256-GCM. The encryption key is derived from `ADMIN_SESSION_SECRET`. The raw key is never returned to the browser.
 - `BUFFER_API_KEY` — optional fallback if no key is saved in the dashboard.
 
-If no Buffer key is available, the background refresh loop does nothing and does not record a failed refresh.
+If no Buffer key is available, the background Buffer refresh does nothing and does not record a failed refresh.
+
+Follower counts:
+
+- YouTube subscribers, TikTok followers, and SoundCloud followers are read from the public pages on the same daily cadence and when Refresh is used.
+- Instagram and Facebook counts are entered by hand. The dashboard is seeded with the December 27, 2026 manual values: Instagram 8, Facebook 0.
+- Any of the five counts can be updated manually from `/admin`.
+- `YOUTUBE_API_KEY` is optional. If it is set, YouTube subscribers are read from the YouTube Data API first, then the public channel page.
 
 Optional local-only flag:
 
