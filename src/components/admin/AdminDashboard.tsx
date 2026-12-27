@@ -31,6 +31,20 @@ type ManualMetric = {
   notes: string | null;
 };
 
+type FollowerCard = {
+  platform: "youtube" | "instagram" | "tiktok" | "facebook" | "soundcloud";
+  label: string;
+  count: number | null;
+  approximate: boolean;
+  source: "auto" | "manual" | "seed" | null;
+  recordedOn: string | null;
+  lastAttemptOk: boolean | null;
+  lastError: string | null;
+  stale: boolean;
+  manual: boolean;
+  history: Array<{ date: string; count: number }>;
+};
+
 type DashboardData = {
   bufferConfigured: boolean;
   bufferConnected: boolean;
@@ -42,6 +56,9 @@ type DashboardData = {
   totals: Array<{ platform: string; label: string; totals: Record<string, number> }>;
   posts: DashboardPost[];
   manual: ManualMetric[];
+  followers: FollowerCard[];
+  followerRefreshLabel: string;
+  followerRefreshError: string | null;
 };
 
 type SortKey = "publishedAt" | "platform" | "views" | "reactions" | "comments";
@@ -90,6 +107,9 @@ export function AdminDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [bufferKey, setBufferKey] = useState("");
   const [bufferPending, setBufferPending] = useState(false);
+  const [followerPlatform, setFollowerPlatform] = useState<FollowerCard["platform"]>("instagram");
+  const [followerCount, setFollowerCount] = useState("");
+  const [followerPending, setFollowerPending] = useState(false);
 
   async function load() {
     const response = await fetch("/api/admin/dashboard");
@@ -137,9 +157,11 @@ export function AdminDashboard() {
     setRefreshing(true);
     try {
       const response = await fetch("/api/admin/refresh", { method: "POST" });
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; bufferError?: string };
       if (!response.ok) {
         setError(payload.error || "Refresh failed.");
+      } else if (payload.bufferError) {
+        setError(payload.bufferError);
       }
       await load();
     } finally {
@@ -237,8 +259,8 @@ export function AdminDashboard() {
           <p className="admin-muted">Last refresh: {data.lastRefreshLabel}</p>
         </div>
         <div className="admin-actions">
-          <button className="btn btn-ghost" type="button" onClick={refresh} disabled={refreshing || data.cooldownMs > 0}>
-            {refreshing ? "Refreshing…" : data.cooldownMs > 0 ? "Refresh cooling down" : "Refresh"}
+          <button className="btn btn-ghost" type="button" onClick={refresh} disabled={refreshing}>
+            {refreshing ? "Refreshing…" : "Refresh"}
           </button>
           <button className="btn btn-ghost" type="button" onClick={logout}>
             Log out
@@ -249,6 +271,86 @@ export function AdminDashboard() {
       {error ? <p className="admin-error">{error}</p> : null}
       {!error && data.lastError ? <p className="admin-error">{data.lastError}</p> : null}
       {data.sampleData ? <p className="admin-note">Showing local sample data. This never loads in production.</p> : null}
+      {data.followerRefreshError ? <p className="admin-error">{data.followerRefreshError}</p> : null}
+
+      <section className="admin-followers">
+        {data.followers.map((item) => (
+          <article key={item.platform} className="admin-card">
+            <p className="admin-kicker">{item.label}</p>
+            <p className="admin-total-posts">
+              {item.count == null ? "—" : `${item.approximate ? "~" : ""}${item.count}`}
+            </p>
+            <p className="admin-muted">
+              {item.recordedOn ? `Updated ${item.recordedOn}` : "No count yet"}
+              {item.manual ? " · manually recorded" : item.source === "auto" ? " · automatic" : ""}
+              {item.approximate ? " · approximate" : ""}
+            </p>
+            {item.stale ? (
+              <p className="admin-error">Last update failed{item.lastError ? `: ${item.lastError}` : ""}. Showing the last good value.</p>
+            ) : null}
+            <Sparkline values={item.history.map((point) => point.count)} />
+          </article>
+        ))}
+      </section>
+
+      <section className="admin-card">
+        <h2>Update follower count</h2>
+        <p className="admin-muted">
+          Instagram and Facebook are entered by hand. YouTube, TikTok, and SoundCloud can also be corrected here if a public fetch fails.
+        </p>
+        <form
+          className="admin-buffer-form"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setFollowerPending(true);
+            setError("");
+            try {
+              const response = await fetch("/api/admin/followers", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ platform: followerPlatform, count: Number(followerCount) }),
+              });
+              const payload = (await response.json()) as { error?: string };
+              if (!response.ok) {
+                setError(payload.error || "Could not save that follower count.");
+                return;
+              }
+              setFollowerCount("");
+              await load();
+            } finally {
+              setFollowerPending(false);
+            }
+          }}
+        >
+          <label>
+            Platform
+            <select
+              value={followerPlatform}
+              onChange={(event) => setFollowerPlatform(event.target.value as FollowerCard["platform"])}
+            >
+              <option value="youtube">YouTube</option>
+              <option value="instagram">Instagram</option>
+              <option value="tiktok">TikTok</option>
+              <option value="facebook">Facebook</option>
+              <option value="soundcloud">SoundCloud</option>
+            </select>
+          </label>
+          <label>
+            Follower count
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={followerCount}
+              onChange={(event) => setFollowerCount(event.target.value)}
+              required
+            />
+          </label>
+          <button className="btn" type="submit" disabled={followerPending}>
+            {followerPending ? "Saving…" : "Save count"}
+          </button>
+        </form>
+      </section>
 
       <section className="admin-card">
         <h2>Buffer connection</h2>

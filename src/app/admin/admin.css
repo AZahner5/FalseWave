@@ -84,7 +84,8 @@ body:has(.admin-shell) {
 .admin-filters select,
 .admin-manual-form input,
 .admin-manual-form select,
-.admin-buffer-form input {
+.admin-buffer-form input,
+.admin-buffer-form select {
   min-height: 44px;
   border: 1px solid var(--line);
   background: #0b1016;
@@ -118,10 +119,15 @@ body:has(.admin-shell) {
   align-items: end;
 }
 
-.admin-totals {
+.admin-totals,
+.admin-followers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+}
+
+.admin-followers {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .admin-total-posts {
@@ -227,6 +233,7 @@ body:has(.admin-shell) {
 
 @media (max-width: 860px) {
   .admin-totals,
+  .admin-followers,
   .admin-manual-form {
     grid-template-columns: 1fr;
   }

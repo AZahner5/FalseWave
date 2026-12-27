@@ -3,6 +3,9 @@ import { formatPacific, platformLabel, sampleDataEnabled } from "@/lib/admin/con
 import { bufferKeySource } from "@/lib/admin/buffer-key";
 import { DISPLAY_METRICS, metricValue } from "@/lib/admin/metrics";
 import { listManualMetrics, listPosts, listSnapshots, getSyncState } from "@/lib/admin/store";
+import { listFollowerRecords, getFollowerSyncState } from "@/lib/admin/follower-store";
+import { followerLabel } from "@/lib/admin/followers";
+import { refreshFollowersIfDue } from "@/lib/admin/follower-sync";
 import { manualCooldownRemaining, refreshIfDue } from "@/lib/admin/sync";
 
 export const runtime = "nodejs";
@@ -12,13 +15,16 @@ export async function GET(request: Request) {
   if (denied) return denied;
 
   await refreshIfDue();
+  await refreshFollowersIfDue();
 
-  const [posts, snapshots, manual, sync, keySource] = await Promise.all([
+  const [posts, snapshots, manual, sync, keySource, followers, followerSync] = await Promise.all([
     listPosts(),
     listSnapshots(),
     listManualMetrics(),
     getSyncState(),
     bufferKeySource(),
+    listFollowerRecords(),
+    getFollowerSyncState(),
   ]);
 
   const visible = posts.filter((post) => !post.adminHidden && !post.networkMissing);
@@ -55,5 +61,13 @@ export async function GET(request: Request) {
       snapshots: snapshots[post.id] ?? [],
     })),
     manual,
+    followers: followers.map((item) => ({
+      ...item,
+      label: followerLabel(item.platform),
+      stale: item.lastAttemptOk === false,
+      manual: item.source === "manual" || item.source === "seed",
+    })),
+    followerRefreshLabel: formatPacific(followerSync.lastRefreshAt),
+    followerRefreshError: followerSync.lastError,
   });
 }
