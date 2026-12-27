@@ -1,0 +1,237 @@
+body:has(.admin-shell) {
+  overflow-x: hidden;
+}
+
+.admin-shell {
+  width: min(1120px, calc(100% - 32px));
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 32px 0 64px;
+  overflow-x: hidden;
+}
+
+.admin-dashboard,
+.admin-card,
+.admin-top,
+.admin-totals,
+.admin-posts,
+.admin-post-main,
+.admin-manual-form {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-post-main h2,
+.admin-note,
+.admin-muted {
+  overflow-wrap: anywhere;
+}
+
+.admin-card {
+  background: rgba(16, 23, 34, 0.92);
+  border: 1px solid var(--line);
+  padding: 20px;
+}
+
+.admin-kicker {
+  color: var(--ice);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.72rem;
+  margin-bottom: 8px;
+}
+
+.admin-login,
+.admin-locked {
+  max-width: 420px;
+  margin: 12vh auto 0;
+}
+
+.admin-login h1,
+.admin-locked h1,
+.admin-top h1,
+.admin-card h2 {
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+}
+
+.admin-login p,
+.admin-locked p,
+.admin-muted,
+.admin-note {
+  color: var(--muted);
+}
+
+.admin-login form,
+.admin-manual-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.admin-login label,
+.admin-filters label,
+.admin-manual-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--silver);
+  font-size: 0.88rem;
+}
+
+.admin-login input,
+.admin-filters input,
+.admin-filters select,
+.admin-manual-form input,
+.admin-manual-form select {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: #0b1016;
+  color: var(--silver-bright);
+  padding: 0 12px;
+  font: inherit;
+}
+
+.admin-error {
+  color: var(--danger);
+  margin-top: 12px;
+}
+
+.admin-dashboard {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-top,
+.admin-actions,
+.admin-filters,
+.admin-post-side,
+.admin-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-top {
+  justify-content: space-between;
+  align-items: end;
+}
+
+.admin-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.admin-total-posts {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 2rem;
+  color: var(--silver-bright);
+}
+
+.admin-totals dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin: 12px 0 0;
+}
+
+.admin-totals dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.admin-totals dd {
+  margin: 0;
+  color: var(--silver-bright);
+}
+
+.admin-filters {
+  margin-bottom: 16px;
+}
+
+.admin-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.admin-posts,
+.admin-manual-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.admin-posts li,
+.admin-manual-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.admin-posts li.is-hidden {
+  opacity: 0.62;
+}
+
+.admin-post-main h2 {
+  font-size: 1.35rem;
+}
+
+.admin-metrics span {
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  color: var(--silver);
+}
+
+.admin-post-side {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.admin-spark {
+  color: var(--ice);
+}
+
+.admin-spark-empty {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.admin-manual-form {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 16px 0;
+}
+
+.admin-span {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 860px) {
+  .admin-totals,
+  .admin-manual-form {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-posts li,
+  .admin-manual-list li,
+  .admin-top,
+  .admin-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-actions .btn {
+    width: 100%;
+  }
+
+  .admin-post-side {
+    align-items: flex-start;
+  }
+}
