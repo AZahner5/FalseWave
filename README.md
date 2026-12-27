@@ -13,6 +13,36 @@ env -u DATABASE_URL npm run dev
 
 The mailing list stores emails in local PGlite when `DATABASE_URL` is unset. Published hosting uses the app Postgres database declared in `cursor-app.json`.
 
+## Admin dashboard
+
+`/admin` is a private social analytics dashboard. It is not linked from the public site.
+
+Required environment variables:
+
+- `ADMIN_SESSION_SECRET` — random string, at least 16 characters. Signs the HTTP-only session cookie and encrypts a saved Buffer API key.
+
+Password options, at least one of:
+
+- One-time setup: set `ADMIN_SETUP_TOKEN_HASH` to the SHA-256 hex digest of a one-time token, then open `/admin/setup#token=<token>`. The token stays in the URL fragment so it is not sent in request logs. After the password is saved, the token cannot be reused.
+- `ADMIN_PASSWORD_HASH` — scrypt hash from `node scripts/hash-admin-password.mjs '<password>'`, format `scrypt$16384$8$1$<salt>$<hash>`.
+- `ADMIN_PASSWORD` — plaintext fallback, compared securely.
+
+If a password is stored from setup, that hash is used for login. Changing the password invalidates existing sessions.
+
+`/admin` stays locked when no password exists.
+
+Buffer:
+
+- After login, paste a Buffer API key in the dashboard. The key needs read access to posts, channels, and insights. Create one at [Buffer API settings](https://publish.buffer.com/settings/api).
+- The saved key is encrypted at rest with AES-256-GCM. The encryption key is derived from `ADMIN_SESSION_SECRET`. The raw key is never returned to the browser.
+- `BUFFER_API_KEY` — optional fallback if no key is saved in the dashboard.
+
+If no Buffer key is available, the background refresh loop does nothing and does not record a failed refresh.
+
+Optional local-only flag:
+
+- `ADMIN_SAMPLE_DATA=1` — loads sample posts only when `DATABASE_URL` is unset. Production hosting with Postgres ignores this flag.
+
 ## Build
 
 ```bash
