@@ -33,6 +33,8 @@ type ManualMetric = {
 
 type DashboardData = {
   bufferConfigured: boolean;
+  bufferConnected: boolean;
+  bufferKeySource: "stored" | "environment" | null;
   sampleData: boolean;
   lastRefreshLabel: string;
   lastError: string | null;
@@ -86,6 +88,8 @@ export function AdminDashboard() {
   const [sortKey, setSortKey] = useState<SortKey>("publishedAt");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [refreshing, setRefreshing] = useState(false);
+  const [bufferKey, setBufferKey] = useState("");
+  const [bufferPending, setBufferPending] = useState(false);
 
   async function load() {
     const response = await fetch("/api/admin/dashboard");
@@ -182,6 +186,40 @@ export function AdminDashboard() {
     await load();
   }
 
+  async function saveBufferKey(event: FormEvent) {
+    event.preventDefault();
+    setBufferPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/buffer", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey: bufferKey }),
+      });
+      const payload = (await response.json()) as { error?: string; refreshError?: string | null };
+      if (!response.ok) {
+        setBufferKey("");
+        setError(payload.error || "Could not save that Buffer key.");
+        return;
+      }
+      setBufferKey("");
+      if (payload.refreshError) setError(payload.refreshError);
+      await load();
+    } finally {
+      setBufferPending(false);
+    }
+  }
+
+  async function removeBufferKey() {
+    setBufferPending(true);
+    try {
+      await fetch("/api/admin/buffer", { method: "DELETE" });
+      await load();
+    } finally {
+      setBufferPending(false);
+    }
+  }
+
   if (!data) {
     return (
       <section className="admin-card">
@@ -209,13 +247,52 @@ export function AdminDashboard() {
       </header>
 
       {error ? <p className="admin-error">{error}</p> : null}
-      {data.lastError ? <p className="admin-error">{data.lastError}</p> : null}
+      {!error && data.lastError ? <p className="admin-error">{data.lastError}</p> : null}
       {data.sampleData ? <p className="admin-note">Showing local sample data. This never loads in production.</p> : null}
+
+      <section className="admin-card">
+        <h2>Buffer connection</h2>
+        <p className="admin-muted">
+          Paste a Buffer API key with read access to posts, channels, and insights. Create one in{" "}
+          <a href="https://publish.buffer.com/settings/api" target="_blank" rel="noreferrer">
+            Buffer API settings
+          </a>
+          . The key is stored encrypted and is never shown again.
+        </p>
+        <p className="admin-muted">
+          {data.bufferConnected
+            ? data.bufferKeySource === "environment"
+              ? "Using the BUFFER_API_KEY environment variable."
+              : "A Buffer API key is saved."
+            : "No Buffer API key is connected yet."}
+        </p>
+        <form className="admin-buffer-form" onSubmit={saveBufferKey}>
+          <label>
+            Buffer API key
+            <input
+              type="password"
+              autoComplete="off"
+              value={bufferKey}
+              onChange={(event) => setBufferKey(event.target.value)}
+              placeholder={data.bufferConnected ? "Paste a replacement key" : "Paste Buffer API key"}
+              required
+            />
+          </label>
+          <button className="btn" type="submit" disabled={bufferPending}>
+            {bufferPending ? "Checking…" : data.bufferConnected ? "Replace key" : "Connect Buffer"}
+          </button>
+          {data.bufferKeySource === "stored" ? (
+            <button className="btn btn-ghost" type="button" onClick={removeBufferKey} disabled={bufferPending}>
+              Remove key
+            </button>
+          ) : null}
+        </form>
+      </section>
 
       {!data.bufferConfigured ? (
         <section className="admin-card admin-empty">
-          <h2>Buffer key not set</h2>
-          <p>Add BUFFER_API_KEY to pull YouTube, Instagram, and TikTok posts. Facebook and SoundCloud can still be entered by hand below.</p>
+          <h2>No social posts yet</h2>
+          <p>Connect Buffer above to load YouTube, Instagram, and TikTok posts. Facebook and SoundCloud can still be entered by hand below.</p>
         </section>
       ) : null}
 
@@ -275,7 +352,7 @@ export function AdminDashboard() {
         </div>
 
         {posts.length === 0 ? (
-          <p className="admin-muted">No posts match these filters.</p>
+          <p className="admin-muted">{data.posts.length === 0 ? "No posts loaded yet." : "No posts match these filters."}</p>
         ) : (
           <ul className="admin-posts">
             {posts.map((post) => {

@@ -20,8 +20,12 @@ export const PACIFIC_TZ = "America/Los_Angeles";
 
 export type SocialPlatform = "youtube" | "instagram" | "tiktok";
 
-export function adminPasswordConfigured(): boolean {
+export function envAdminPasswordConfigured(): boolean {
   return Boolean(process.env.ADMIN_PASSWORD_HASH?.trim() || process.env.ADMIN_PASSWORD?.trim());
+}
+
+export function adminPasswordConfigured(): boolean {
+  return envAdminPasswordConfigured();
 }
 
 export function adminSessionConfigured(): boolean {
@@ -30,6 +34,14 @@ export function adminSessionConfigured(): boolean {
 
 export function adminAuthConfigured(): boolean {
   return adminPasswordConfigured() && adminSessionConfigured();
+}
+
+export function setupTokenHash(): string {
+  return process.env.ADMIN_SETUP_TOKEN_HASH?.trim().toLowerCase() ?? "";
+}
+
+export function setupTokenConfigured(): boolean {
+  return /^[a-f0-9]{64}$/.test(setupTokenHash());
 }
 
 export function bufferApiKey(): string {

@@ -1,4 +1,5 @@
 import {
+  adminUnlocked,
   assertSameOrigin,
   clientIp,
   createSessionToken,
@@ -7,7 +8,6 @@ import {
   sessionCookie,
   verifyAdminPassword,
 } from "@/lib/admin/auth";
-import { adminAuthConfigured } from "@/lib/admin/config";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const originError = assertSameOrigin(request);
   if (originError) return originError;
 
-  if (!adminAuthConfigured()) {
+  if (!(await adminUnlocked())) {
     return Response.json({ error: "Admin is locked until the admin secret is configured." }, { status: 503 });
   }
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Could not read that login." }, { status: 400 });
   }
 
-  const ok = verifyAdminPassword(password);
+  const ok = await verifyAdminPassword(password);
   await recordLoginAttempt(ip, ok);
   if (!ok) {
     return Response.json({ error: "Wrong password." }, { status: 401 });
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     status: 200,
     headers: {
       "Content-Type": "application/json",
-      "Set-Cookie": sessionCookie(createSessionToken(), request),
+      "Set-Cookie": sessionCookie(await createSessionToken(), request),
     },
   });
 }

@@ -1,4 +1,6 @@
 import { assertSameOrigin, requireAdminRequest } from "@/lib/admin/auth";
+import { sampleDataEnabled } from "@/lib/admin/config";
+import { resolveBufferApiKey } from "@/lib/admin/buffer-key";
 import { refreshSocialAnalytics } from "@/lib/admin/sync";
 
 export const runtime = "nodejs";
@@ -8,6 +10,10 @@ export async function POST(request: Request) {
   if (originError) return originError;
   const denied = await requireAdminRequest(request);
   if (denied) return denied;
+
+  if (!(await resolveBufferApiKey()) && !sampleDataEnabled()) {
+    return Response.json({ error: "Connect a Buffer API key first." }, { status: 409 });
+  }
 
   const result = await refreshSocialAnalytics({ manual: true });
   if (result.cooldownMs) {

@@ -1,8 +1,8 @@
 import { fetchPublishedPosts, type BufferPost } from "@/lib/admin/buffer";
+import { resolveBufferApiKey } from "@/lib/admin/buffer-key";
 import {
   MANUAL_REFRESH_COOLDOWN_MS,
   REFRESH_INTERVAL_MS,
-  bufferApiKey,
   sampleDataEnabled,
 } from "@/lib/admin/config";
 import { SAMPLE_POSTS, SAMPLE_SNAPSHOTS } from "@/lib/admin/sample-data";
@@ -94,7 +94,7 @@ export function manualCooldownRemaining(lastRefreshAt: string | null): number {
   return Math.max(0, MANUAL_REFRESH_COOLDOWN_MS - (Date.now() - Date.parse(lastRefreshAt)));
 }
 
-export async function refreshSocialAnalytics(options: { manual?: boolean } = {}): Promise<RefreshResult> {
+export async function refreshSocialAnalytics(options: { manual?: boolean; force?: boolean } = {}): Promise<RefreshResult> {
   if (refreshLock.adminRefresh) {
     await refreshLock.adminRefresh;
     const state = await getSyncState();
@@ -104,16 +104,20 @@ export async function refreshSocialAnalytics(options: { manual?: boolean } = {})
   const state = await getSyncState();
   const last = state.lastRefreshAt ? Date.parse(state.lastRefreshAt) : 0;
   const age = last ? Date.now() - last : Number.POSITIVE_INFINITY;
+  const hasKey = Boolean(await resolveBufferApiKey());
 
-  if (options.manual && last && age < MANUAL_REFRESH_COOLDOWN_MS) {
+  if (!options.force && options.manual && last && age < MANUAL_REFRESH_COOLDOWN_MS) {
     return {
       ok: false,
       error: "Refresh is cooling down.",
       cooldownMs: MANUAL_REFRESH_COOLDOWN_MS - age,
     };
   }
-  if (!options.manual && last && age < REFRESH_INTERVAL_MS) {
+  if (!options.force && !options.manual && last && age < REFRESH_INTERVAL_MS) {
     return { ok: Boolean(state.lastRefreshOk), skipped: true, error: state.lastError ?? undefined };
+  }
+  if (!sampleDataEnabled() && !hasKey) {
+    return { ok: true, skipped: true };
   }
 
   const run = (async () => {
@@ -123,8 +127,7 @@ export async function refreshSocialAnalytics(options: { manual?: boolean } = {})
         await persistPosts(SAMPLE_POSTS, 0);
         return;
       }
-      if (!bufferApiKey()) {
-        await markRefreshFinished(false, "BUFFER_API_KEY is not set.", 0);
+      if (!(await resolveBufferApiKey())) {
         return;
       }
       const { posts, requests } = await fetchPublishedPosts();
@@ -147,3 +150,4 @@ export async function refreshSocialAnalytics(options: { manual?: boolean } = {})
 export async function refreshIfDue(): Promise<void> {
   await refreshSocialAnalytics({ manual: false });
 }
+

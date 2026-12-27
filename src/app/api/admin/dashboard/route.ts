@@ -1,5 +1,6 @@
 import { requireAdminRequest } from "@/lib/admin/auth";
-import { bufferApiKey, formatPacific, platformLabel, sampleDataEnabled } from "@/lib/admin/config";
+import { formatPacific, platformLabel, sampleDataEnabled } from "@/lib/admin/config";
+import { bufferKeySource } from "@/lib/admin/buffer-key";
 import { DISPLAY_METRICS, metricValue } from "@/lib/admin/metrics";
 import { listManualMetrics, listPosts, listSnapshots, getSyncState } from "@/lib/admin/store";
 import { manualCooldownRemaining, refreshIfDue } from "@/lib/admin/sync";
@@ -12,11 +13,12 @@ export async function GET(request: Request) {
 
   await refreshIfDue();
 
-  const [posts, snapshots, manual, sync] = await Promise.all([
+  const [posts, snapshots, manual, sync, keySource] = await Promise.all([
     listPosts(),
     listSnapshots(),
     listManualMetrics(),
     getSyncState(),
+    bufferKeySource(),
   ]);
 
   const visible = posts.filter((post) => !post.adminHidden && !post.networkMissing);
@@ -38,12 +40,14 @@ export async function GET(request: Request) {
   });
 
   return Response.json({
-    bufferConfigured: Boolean(bufferApiKey()) || sampleDataEnabled(),
+    bufferConfigured: Boolean(keySource) || sampleDataEnabled() || posts.length > 0,
+    bufferConnected: Boolean(keySource) || sampleDataEnabled(),
+    bufferKeySource: keySource,
     sampleData: sampleDataEnabled(),
     lastRefreshAt: sync.lastRefreshAt,
     lastRefreshLabel: formatPacific(sync.lastRefreshAt),
     lastRefreshOk: sync.lastRefreshOk,
-    lastError: sync.lastError,
+    lastError: sync.lastError === "BUFFER_API_KEY is not set." ? null : sync.lastError,
     cooldownMs: manualCooldownRemaining(sync.lastRefreshAt),
     totals,
     posts: posts.map((post) => ({

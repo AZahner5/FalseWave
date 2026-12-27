@@ -1,10 +1,10 @@
 import {
   BUFFER_CHANNEL_IDS,
   BUFFER_ORGANIZATION_ID,
-  bufferApiKey,
   rewriteFalsewaveLinks,
   type SocialPlatform,
 } from "@/lib/admin/config";
+import { resolveBufferApiKey } from "@/lib/admin/buffer-key";
 import type { PostMetric } from "@/lib/admin/metrics";
 import { extractYoutubeId } from "@/lib/admin/youtube";
 
@@ -35,15 +35,51 @@ query AdminPublishedPosts($after: String) {
         channelService
         externalLink
         assets {
-          __typename
-          ... on VideoAsset { source thumbnail }
-          ... on ImageAsset { source thumbnail }
+          source
+          thumbnail
         }
-        metrics { type name value unit }
+        metrics {
+          type
+          name
+          value
+          unit
+        }
         metricsUpdatedAt
       }
     }
-    pageInfo { endCursor hasNextPage }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+`;
+
+const VALIDATE_QUERY = `
+query ValidateBufferKey {
+  channels(input: { organizationId: "${BUFFER_ORGANIZATION_ID}" }) {
+    id
+    service
+  }
+  posts(
+    first: 1
+    input: {
+      organizationId: "${BUFFER_ORGANIZATION_ID}"
+      filter: {
+        status: [sent]
+        channelIds: [${BUFFER_CHANNEL_IDS.map((id) => `"${id}"`).join(", ")}]
+      }
+    }
+  ) {
+    edges {
+      node {
+        id
+        metrics {
+          type
+          value
+        }
+      }
+    }
   }
 }
 `;
@@ -104,9 +140,13 @@ function postUrl(platform: SocialPlatform, externalLink: string | null, assetSou
   return rewriteFalsewaveLinks(raw);
 }
 
-async function bufferRequest(query: string, variables: Record<string, unknown>): Promise<{ data: unknown; requests: number }> {
-  const key = bufferApiKey();
-  if (!key) throw new BufferApiError("BUFFER_API_KEY is not set.");
+async function bufferRequest(
+  query: string,
+  variables: Record<string, unknown>,
+  apiKey?: string,
+): Promise<{ data: unknown; requests: number }> {
+  const key = (apiKey ?? (await resolveBufferApiKey())).trim();
+  if (!key) throw new BufferApiError("No Buffer API key is configured.");
 
   const response = await fetch(BUFFER_ENDPOINT, {
     method: "POST",
@@ -120,6 +160,9 @@ async function bufferRequest(query: string, variables: Record<string, unknown>):
   if (response.status === 429) {
     throw new BufferApiError("Buffer rate limit reached. Try again later.");
   }
+  if (response.status === 401 || response.status === 403) {
+    throw new BufferApiError("Buffer rejected that API key.");
+  }
   if (!response.ok) {
     throw new BufferApiError(`Buffer request failed (${response.status}).`);
   }
@@ -129,6 +172,18 @@ async function bufferRequest(query: string, variables: Record<string, unknown>):
     throw new BufferApiError(payload.errors[0]?.message || "Buffer returned an error.");
   }
   return { data: payload.data, requests: 1 };
+}
+
+export async function validateBufferApiKey(apiKey: string): Promise<void> {
+  const trimmed = apiKey.trim();
+  if (trimmed.length < 8 || trimmed.length > 512) {
+    throw new BufferApiError("Enter a Buffer API key.");
+  }
+  const result = await bufferRequest(VALIDATE_QUERY, {}, trimmed);
+  const data = result.data as { channels?: unknown; posts?: unknown } | undefined;
+  if (!data || !Array.isArray(data.channels) || !data.posts) {
+    throw new BufferApiError("Buffer did not accept that API key for posts, channels, and insights.");
+  }
 }
 
 export async function fetchPublishedPosts(): Promise<{ posts: BufferPost[]; requests: number }> {
