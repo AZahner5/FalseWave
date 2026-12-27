@@ -224,7 +224,7 @@ export default function HomePage() {
               </a>
             </li>
             <li>
-              <a href="https://www.tiktok.com/@falsewave3" target="_blank" rel="noreferrer">
+              <a href="https://www.tiktok.com/@falsewavemusic" target="_blank" rel="noreferrer">
                 <TiktokIcon className="platform-icon" />
                 TikTok
               </a>
