@@ -8,7 +8,7 @@ export type LyricVideo = {
 export const lyricVideos: LyricVideo[] = [
   { title: "Monsters", group: "Single", id: "wd3QZ6xgJo8", url: "https://youtu.be/wd3QZ6xgJo8" },
   { title: "Snowfall", group: "Single", id: "quVqb0VMhI8", url: "https://youtu.be/quVqb0VMhI8" },
-  { title: "White Dark", group: "Single", id: "HterUOk1swQ", url: "https://youtu.be/HterUOk1swQ" },
+  { title: "White Dark", group: "Single", id: "IUUuBWZN2oA", url: "https://youtu.be/IUUuBWZN2oA" },
   { title: "Shades of Blue", group: "Single", id: "3h0qIAnE8SU", url: "https://youtu.be/3h0qIAnE8SU" },
   { title: "Second Degree", group: "Slip Away", id: "EzlkTAbVWb4", url: "https://youtu.be/EzlkTAbVWb4" },
   { title: "Morning", group: "Slip Away", id: "eSvNBPBCsGI", url: "https://youtu.be/eSvNBPBCsGI" },
