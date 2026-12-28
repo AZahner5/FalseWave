@@ -45,6 +45,38 @@ type FollowerCard = {
   history: Array<{ date: string; count: number }>;
 };
 
+type UpcomingItem = {
+  id: string;
+  source: "buffer" | "plan";
+  platformLabel: string;
+  dueAt: string;
+  title: string;
+  caption: string;
+  note: string | null;
+  thumbnailUrl: string | null;
+  publishMode: "automatic" | "reminder" | "external";
+  status: string | null;
+  url: string | null;
+  isStory: boolean;
+};
+
+type PlanRelease = {
+  date: string;
+  title: string;
+  type: string;
+  upload?: string;
+  pitch?: string;
+  notes?: string;
+  state: "released" | "next" | "upcoming";
+};
+
+type AdminPlanView = {
+  asOf: string;
+  releases: PlanRelease[];
+  albumTracks: string[];
+  sections: Array<{ title: string; items: string[] }>;
+};
+
 type DashboardData = {
   bufferConfigured: boolean;
   bufferConnected: boolean;
@@ -59,6 +91,13 @@ type DashboardData = {
   followers: FollowerCard[];
   followerRefreshLabel: string;
   followerRefreshError: string | null;
+  plan: AdminPlanView | null;
+  planSource: "dashboard" | "environment" | null;
+  planError: string | null;
+  upcoming: UpcomingItem[];
+  upcomingStale: boolean;
+  upcomingError: string | null;
+  upcomingRefreshLabel: string;
 };
 
 type SortKey = "publishedAt" | "platform" | "views" | "reactions" | "comments";
@@ -110,6 +149,10 @@ export function AdminDashboard() {
   const [followerPlatform, setFollowerPlatform] = useState<FollowerCard["platform"]>("instagram");
   const [followerCount, setFollowerCount] = useState("");
   const [followerPending, setFollowerPending] = useState(false);
+  const [tab, setTab] = useState<"analytics" | "upcoming" | "plan">("analytics");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [planDraft, setPlanDraft] = useState("");
+  const [planPending, setPlanPending] = useState(false);
 
   async function load() {
     const response = await fetch("/api/admin/dashboard");
@@ -273,6 +316,180 @@ export function AdminDashboard() {
       {data.sampleData ? <p className="admin-note">Showing local sample data. This never loads in production.</p> : null}
       {data.followerRefreshError ? <p className="admin-error">{data.followerRefreshError}</p> : null}
 
+      <nav className="admin-tabs" aria-label="Admin sections">
+        {(
+          [
+            ["analytics", "Analytics"],
+            ["upcoming", "Upcoming"],
+            ["plan", "Plan"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className={tab === id ? "btn btn-small" : "btn btn-ghost btn-small"}
+            type="button"
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "upcoming" ? (
+        <section className="admin-card">
+          <h2>Upcoming posts</h2>
+          <p className="admin-muted">Times are Pacific. Last Buffer check: {data.upcomingRefreshLabel}</p>
+          {data.upcomingStale ? (
+            <p className="admin-error">
+              Upcoming posts may be stale{data.upcomingError ? `: ${data.upcomingError}` : ""}. Showing the last good list.
+            </p>
+          ) : null}
+          {data.upcoming.length === 0 ? (
+            <p className="admin-muted">No upcoming posts to show.</p>
+          ) : (
+            <ul className="admin-upcoming">
+              {data.upcoming.map((item) => {
+                const open = Boolean(expanded[item.id]);
+                const preview = item.caption.length > 140 && !open ? `${item.caption.slice(0, 140)}…` : item.caption;
+                return (
+                  <li key={item.id}>
+                    {item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" /> : <div className="admin-thumb-empty" />}
+                    <div>
+                      <p className="admin-kicker">
+                        {item.platformLabel}
+                        {item.isStory ? " · Story" : ""}
+                      </p>
+                      <h3>{item.title}</h3>
+                      <p className="admin-muted">
+                        {new Intl.DateTimeFormat("en-US", {
+                          timeZone: "America/Los_Angeles",
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                          timeZoneName: "short",
+                        }).format(new Date(item.dueAt))}
+                      </p>
+                      <p className="admin-muted">
+                        {item.publishMode === "automatic"
+                          ? "Publishes automatically"
+                          : item.publishMode === "reminder"
+                            ? "Reminder — finish by hand"
+                            : item.status || "Scheduled outside Buffer"}
+                      </p>
+                      {item.caption && item.caption !== item.title ? <p className="admin-caption">{preview}</p> : null}
+                      {item.caption.length > 140 ? (
+                        <button
+                          className="btn btn-ghost btn-small"
+                          type="button"
+                          onClick={() => setExpanded((current) => ({ ...current, [item.id]: !open }))}
+                        >
+                          {open ? "Show less" : "Show full caption"}
+                        </button>
+                      ) : null}
+                      {item.note ? <p className="admin-note">{item.note}</p> : null}
+                      {item.url ? (
+                        <a href={item.url} target="_blank" rel="noreferrer">
+                          Open
+                        </a>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {tab === "plan" ? (
+        <section className="admin-plan">
+          {!data.plan ? (
+            <section className="admin-card admin-empty">
+              <h2>No plan loaded</h2>
+              <p>{data.planError || "Set ADMIN_PLAN_JSON, or paste a plan below."}</p>
+            </section>
+          ) : (
+            <>
+              <section className="admin-card">
+                <p className="admin-kicker">As of {data.plan.asOf}</p>
+                <h2>Release timeline</h2>
+                <ol className="admin-timeline">
+                  {data.plan.releases.map((release) => (
+                    <li key={`${release.date}-${release.title}`} className={`is-${release.state}`}>
+                      <p className="admin-kicker">
+                        {release.date} · {release.type} · {release.state === "released" ? "Released" : release.state === "next" ? "Next" : "Upcoming"}
+                      </p>
+                      <h3>{release.title}</h3>
+                      {release.upload ? <p>{release.upload}</p> : null}
+                      {release.pitch ? <p className="admin-muted">{release.pitch}</p> : null}
+                      {release.notes ? <p className="admin-muted">{release.notes}</p> : null}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <section className="admin-card">
+                <h2>Album track order</h2>
+                <ol className="admin-tracks">
+                  {data.plan.albumTracks.map((track) => (
+                    <li key={track}>{track}</li>
+                  ))}
+                </ol>
+              </section>
+              {data.plan.sections.map((section) => (
+                <section key={section.title} className="admin-card">
+                  <h2>{section.title}</h2>
+                  <ul className="admin-plan-items">
+                    {section.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </>
+          )}
+          <section className="admin-card">
+            <h2>Replace plan</h2>
+            <p className="admin-muted">Paste the plan JSON. A saved copy takes precedence over ADMIN_PLAN_JSON.</p>
+            <form
+              className="admin-buffer-form"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setPlanPending(true);
+                setError("");
+                try {
+                  const response = await fetch("/api/admin/plan", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ raw: planDraft }),
+                  });
+                  const payload = (await response.json()) as { error?: string };
+                  if (!response.ok) {
+                    setError(payload.error || "Could not save that plan.");
+                    return;
+                  }
+                  setPlanDraft("");
+                  await load();
+                } finally {
+                  setPlanPending(false);
+                }
+              }}
+            >
+              <label>
+                Plan JSON
+                <textarea value={planDraft} onChange={(event) => setPlanDraft(event.target.value)} rows={8} required />
+              </label>
+              <button className="btn" type="submit" disabled={planPending}>
+                {planPending ? "Saving…" : "Save plan"}
+              </button>
+            </form>
+          </section>
+        </section>
+      ) : null}
+
+      {tab === "analytics" ? (
+      <>
       <section className="admin-followers">
         {data.followers.map((item) => (
           <article key={item.platform} className="admin-card">
@@ -573,6 +790,8 @@ export function AdminDashboard() {
           </ul>
         )}
       </section>
+      </>
+      ) : null}
     </div>
   );
 }

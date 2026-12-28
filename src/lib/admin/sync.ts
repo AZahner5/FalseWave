@@ -1,4 +1,6 @@
-import { fetchPublishedPosts, type BufferPost } from "@/lib/admin/buffer";
+import { fetchPublishedPosts, fetchScheduledPosts, type BufferPost } from "@/lib/admin/buffer";
+import { getUpcomingSyncState, markUpcomingSync, replaceUpcomingPosts } from "@/lib/admin/upcoming-store";
+import type { UpcomingBufferPost } from "@/lib/admin/plan";
 import { resolveBufferApiKey } from "@/lib/admin/buffer-key";
 import {
   MANUAL_REFRESH_COOLDOWN_MS,
@@ -20,6 +22,7 @@ import {
 import { isKnownDeletedYoutubeId, youtubeVideoExists } from "@/lib/admin/youtube";
 import { refreshFollowers, refreshFollowersIfDue } from "@/lib/admin/follower-sync";
 import { sql } from "@/lib/db";
+import { readFile } from "node:fs/promises";
 
 const refreshLock = globalThis as unknown as { adminRefresh?: Promise<void> };
 
@@ -95,6 +98,83 @@ export function manualCooldownRemaining(lastRefreshAt: string | null): number {
   return Math.max(0, MANUAL_REFRESH_COOLDOWN_MS - (Date.now() - Date.parse(lastRefreshAt)));
 }
 
+const SAMPLE_UPCOMING: UpcomingBufferPost[] = [
+  {
+    id: "sample-upcoming-1",
+    platform: "youtube",
+    channelId: "sample-youtube",
+    caption: "Sample caption for a scheduled short.",
+    dueAt: "2099-01-02T23:00:00.000Z",
+    schedulingType: "automatic",
+    postType: "short",
+    thumbnailUrl: null,
+    assetIds: ["sample-asset-1"],
+  },
+  {
+    id: "sample-upcoming-2",
+    platform: "instagram",
+    channelId: "sample-instagram",
+    caption: "",
+    dueAt: "2099-01-03T20:00:00.000Z",
+    schedulingType: "notification",
+    postType: "story",
+    thumbnailUrl: null,
+    assetIds: ["sample-asset-2"],
+  },
+];
+
+async function refreshUpcomingPosts(options: { manual?: boolean; force?: boolean } = {}): Promise<void> {
+  const state = await getUpcomingSyncState();
+  const last = state.lastRefreshAt ? Date.parse(state.lastRefreshAt) : 0;
+  const age = last ? Date.now() - last : Number.POSITIVE_INFINITY;
+  if (!options.force && !options.manual && last && age < REFRESH_INTERVAL_MS) return;
+
+  try {
+    if (sampleDataEnabled()) {
+      await replaceUpcomingPosts(SAMPLE_UPCOMING);
+      await markUpcomingSync(true, null);
+      return;
+    }
+    const previewPath = !process.env.DATABASE_URL?.trim() ? process.env.ADMIN_PREVIEW_UPCOMING_PATH?.trim() : "";
+    if (previewPath) {
+      const preview = JSON.parse(await readFile(previewPath, "utf8")) as {
+        posts?: Array<{
+          id: string;
+          text?: string;
+          dueAt?: string;
+          channelId: string;
+          channelService: string;
+          schedulingType?: string;
+          assets?: Array<{ id?: string; thumbnail?: string }>;
+          metadata?: { type?: string };
+        }>;
+      };
+      await replaceUpcomingPosts(
+        (preview.posts ?? []).map((post) => ({
+          id: post.id,
+          platform: post.channelService,
+          channelId: post.channelId,
+          caption: (post.text ?? "").replaceAll("falsewave3", "falsewavemusic"),
+          dueAt: post.dueAt ?? null,
+          schedulingType: post.schedulingType ?? null,
+          postType: post.metadata?.type ?? null,
+          thumbnailUrl: post.assets?.find((asset) => asset.thumbnail)?.thumbnail ?? null,
+          assetIds: (post.assets ?? []).map((asset) => asset.id).filter((id): id is string => Boolean(id)),
+        })),
+      );
+      await markUpcomingSync(true, null);
+      return;
+    }
+    if (!(await resolveBufferApiKey())) return;
+    const { posts } = await fetchScheduledPosts();
+    await replaceUpcomingPosts(posts);
+    await markUpcomingSync(true, null);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not refresh upcoming posts.";
+    await markUpcomingSync(false, message);
+  }
+}
+
 async function refreshBufferPosts(options: { manual?: boolean; force?: boolean } = {}): Promise<RefreshResult> {
   if (refreshLock.adminRefresh) {
     await refreshLock.adminRefresh;
@@ -163,6 +243,15 @@ export async function refreshSocialAnalytics(options: { manual?: boolean; force?
     await refreshFollowers({ manual: Boolean(options.manual || options.force), force: options.force });
   } catch (error) {
     console.error("follower refresh failed", error);
+  }
+
+  try {
+    await refreshUpcomingPosts({
+      manual: Boolean(options.manual || options.force),
+      force: options.force || !(await getUpcomingSyncState()).lastRefreshAt,
+    });
+  } catch (error) {
+    console.error("upcoming refresh failed", error);
   }
 
   return bufferResult;

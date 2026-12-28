@@ -7,6 +7,10 @@ import { listFollowerRecords, getFollowerSyncState } from "@/lib/admin/follower-
 import { followerLabel } from "@/lib/admin/followers";
 import { refreshFollowersIfDue } from "@/lib/admin/follower-sync";
 import { manualCooldownRemaining, refreshIfDue } from "@/lib/admin/sync";
+import { loadAdminPlan } from "@/lib/admin/plan-store";
+import { markNextRelease, mergeUpcomingItems } from "@/lib/admin/plan";
+import { getUpcomingSyncState, listUpcomingPosts } from "@/lib/admin/upcoming-store";
+import { pacificDate } from "@/lib/admin/config";
 
 export const runtime = "nodejs";
 
@@ -17,15 +21,19 @@ export async function GET(request: Request) {
   await refreshIfDue();
   await refreshFollowersIfDue();
 
-  const [posts, snapshots, manual, sync, keySource, followers, followerSync] = await Promise.all([
-    listPosts(),
-    listSnapshots(),
-    listManualMetrics(),
-    getSyncState(),
-    bufferKeySource(),
-    listFollowerRecords(),
-    getFollowerSyncState(),
-  ]);
+  const [posts, snapshots, manual, sync, keySource, followers, followerSync, planState, upcomingPosts, upcomingSync] =
+    await Promise.all([
+      listPosts(),
+      listSnapshots(),
+      listManualMetrics(),
+      getSyncState(),
+      bufferKeySource(),
+      listFollowerRecords(),
+      getFollowerSyncState(),
+      loadAdminPlan(),
+      listUpcomingPosts(),
+      getUpcomingSyncState(),
+    ]);
 
   const visible = posts.filter((post) => !post.adminHidden && !post.networkMissing);
   const platforms = ["youtube", "instagram", "tiktok"] as const;
@@ -69,5 +77,17 @@ export async function GET(request: Request) {
     })),
     followerRefreshLabel: formatPacific(followerSync.lastRefreshAt),
     followerRefreshError: followerSync.lastError,
+    plan: planState.plan
+      ? {
+          ...planState.plan,
+          releases: markNextRelease(planState.plan.releases, pacificDate()),
+        }
+      : null,
+    planSource: planState.source,
+    planError: planState.error,
+    upcoming: mergeUpcomingItems(upcomingPosts, planState.plan),
+    upcomingStale: upcomingSync.lastRefreshOk === false,
+    upcomingError: upcomingSync.lastError,
+    upcomingRefreshLabel: formatPacific(upcomingSync.lastRefreshAt),
   });
 }

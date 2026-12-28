@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/admin-plan.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

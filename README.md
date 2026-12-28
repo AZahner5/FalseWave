@@ -46,6 +46,12 @@ Follower counts:
 - Any of the five counts can be updated manually from `/admin`.
 - `YOUTUBE_API_KEY` is optional. If it is set, YouTube subscribers are read from the YouTube Data API first, then the public channel page.
 
+Plan and upcoming posts:
+
+- `ADMIN_PLAN_JSON` — the release and promotion plan as plain JSON, or the same JSON encoded as base64. Expected object shape: `asOf`, optional `timezone`, `releases` (`date`, `title`, `type`, optional `upload`, `pitch`, `notes`), `albumTracks`, `sections` (`title`, `items`), optional `extraUpcoming` (`at`, `platform`, `title`, optional `status`, `url`, `bufferAssetId`), and optional `postNotes` keyed by Buffer post id.
+- A plan saved from the dashboard is stored in Postgres and takes precedence over `ADMIN_PLAN_JSON`.
+- Upcoming Buffer posts are read during the existing daily Buffer refresh and the Refresh button. They are not fetched on every page view.
+
 Optional local-only flag:
 
 - `ADMIN_SAMPLE_DATA=1` — loads sample posts only when `DATABASE_URL` is unset. Production hosting with Postgres ignores this flag.

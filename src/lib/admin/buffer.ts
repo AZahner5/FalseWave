@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin/config";
 import { resolveBufferApiKey } from "@/lib/admin/buffer-key";
 import type { PostMetric } from "@/lib/admin/metrics";
+import type { UpcomingBufferPost } from "@/lib/admin/plan";
 import { extractYoutubeId } from "@/lib/admin/youtube";
 
 const BUFFER_ENDPOINT = "https://api.buffer.com";
@@ -184,6 +185,92 @@ export async function validateBufferApiKey(apiKey: string): Promise<void> {
   if (!data || !Array.isArray(data.channels) || !data.posts) {
     throw new BufferApiError("Buffer did not accept that API key for posts, channels, and insights.");
   }
+}
+
+const SCHEDULED_QUERY = `
+query AdminScheduledPosts($after: String) {
+  posts(
+    first: 100
+    after: $after
+    input: {
+      organizationId: "${BUFFER_ORGANIZATION_ID}"
+      filter: {
+        status: [scheduled]
+        channelIds: [${BUFFER_CHANNEL_IDS.map((id) => `"${id}"`).join(", ")}]
+      }
+      sort: [{ field: dueAt, direction: asc }]
+    }
+  ) {
+    edges {
+      node {
+        id
+        text
+        dueAt
+        channelId
+        channelService
+        schedulingType
+        assets {
+          id
+          thumbnail
+        }
+        metadata {
+          ... on InstagramPostMetadata { type }
+          ... on YoutubePostMetadata { type }
+          ... on TiktokPostMetadata { type }
+        }
+      }
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+`;
+
+type ScheduledNode = {
+  id: string;
+  text?: string | null;
+  dueAt?: string | null;
+  channelId: string;
+  channelService: string;
+  schedulingType?: string | null;
+  assets?: Array<{ id?: string | null; thumbnail?: string | null }> | null;
+  metadata?: { type?: string | null } | null;
+};
+
+export async function fetchScheduledPosts(): Promise<{ posts: UpcomingBufferPost[]; requests: number }> {
+  const posts: UpcomingBufferPost[] = [];
+  let after: string | null = null;
+  let requests = 0;
+
+  for (let page = 0; page < 10; page += 1) {
+    const result = await bufferRequest(SCHEDULED_QUERY, { after });
+    requests += result.requests;
+    const connection = (result.data as { posts?: { edges?: Array<{ node: ScheduledNode }>; pageInfo?: { endCursor?: string; hasNextPage?: boolean } } })
+      ?.posts;
+    for (const edge of connection?.edges ?? []) {
+      const node = edge.node;
+      const platform = asPlatform(node.channelService);
+      if (!platform) continue;
+      const assets = node.assets ?? [];
+      posts.push({
+        id: node.id,
+        platform,
+        channelId: node.channelId,
+        caption: rewriteFalsewaveLinks(node.text ?? ""),
+        dueAt: node.dueAt ?? null,
+        schedulingType: node.schedulingType ?? null,
+        postType: node.metadata?.type ?? null,
+        thumbnailUrl: assets.find((asset) => asset.thumbnail)?.thumbnail ?? null,
+        assetIds: assets.map((asset) => asset.id).filter((id): id is string => Boolean(id)),
+      });
+    }
+    if (!connection?.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) break;
+    after = connection.pageInfo.endCursor;
+  }
+
+  return { posts, requests };
 }
 
 export async function fetchPublishedPosts(): Promise<{ posts: BufferPost[]; requests: number }> {

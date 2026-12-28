@@ -227,6 +227,79 @@ body:has(.admin-shell) {
   width: auto;
 }
 
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-upcoming,
+.admin-timeline,
+.admin-tracks,
+.admin-plan-items {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.admin-upcoming li {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.admin-upcoming img,
+.admin-thumb-empty {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  background: #0b1016;
+  border: 1px solid var(--line);
+}
+
+.admin-upcoming h3,
+.admin-timeline h3 {
+  font-size: 1.25rem;
+}
+
+.admin-caption {
+  white-space: pre-wrap;
+  margin-top: 8px;
+}
+
+.admin-timeline li,
+.admin-plan-items li,
+.admin-tracks li {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.admin-timeline li.is-released {
+  opacity: 0.62;
+}
+
+.admin-timeline li.is-next {
+  border-color: var(--ice);
+}
+
+.admin-plan {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-buffer-form textarea {
+  min-height: 140px;
+  border: 1px solid var(--line);
+  background: #0b1016;
+  color: var(--silver-bright);
+  padding: 12px;
+  font: inherit;
+}
+
 .admin-span {
   grid-column: 1 / -1;
 }
@@ -241,9 +314,14 @@ body:has(.admin-shell) {
   .admin-posts li,
   .admin-manual-list li,
   .admin-top,
-  .admin-actions {
+  .admin-actions,
+  .admin-upcoming li {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .admin-upcoming li {
+    grid-template-columns: 1fr;
   }
 
   .admin-actions .btn {
