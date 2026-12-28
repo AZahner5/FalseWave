@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  captionWithoutTitle,
+  formatPlanDate,
+  groupUpcomingByDay,
   markNextRelease,
   mergeUpcomingItems,
   parsePlanJson,
@@ -92,4 +95,45 @@ test("merges upcoming posts, hides matched assets and past items, and labels sto
   assert.equal(items[2]?.platformLabel, "Instagram Stories");
   assert.equal(items[0]?.note, "Finish this by hand");
   assert.equal(items[1]?.publishMode, "external");
+});
+
+test("formats plan dates without shifting the calendar day", () => {
+  assert.equal(formatPlanDate("2027-01-15"), "Fri, Jan 15, 2027");
+  assert.equal(captionWithoutTitle("First line\nSecond line", "First line"), "Second line");
+});
+
+test("groups the same video across platforms on one Pacific day", () => {
+  const items = mergeUpcomingItems(
+    [
+      {
+        id: "yt",
+        platform: "youtube",
+        channelId: "yt",
+        caption: "Shared title\nShared body",
+        dueAt: "2099-01-09T23:00:00.000Z",
+        schedulingType: "automatic",
+        postType: "short",
+        thumbnailUrl: null,
+        assetIds: ["shared-asset"],
+      },
+      {
+        id: "ig",
+        platform: "instagram",
+        channelId: "ig",
+        caption: "Shared title\nDifferent body",
+        dueAt: "2099-01-10T00:30:00.000Z",
+        schedulingType: "notification",
+        postType: "reel",
+        thumbnailUrl: null,
+        assetIds: ["shared-asset"],
+      },
+    ],
+    samplePlan,
+    Date.parse("2099-01-01T00:00:00Z"),
+  );
+  const days = groupUpcomingByDay(items.filter((item) => item.source === "buffer"));
+  assert.equal(days.length, 1);
+  assert.equal(days[0]?.groups.length, 1);
+  assert.equal(days[0]?.groups[0]?.posts.length, 2);
+  assert.equal(days[0]?.groups[0]?.hasReminder, true);
 });

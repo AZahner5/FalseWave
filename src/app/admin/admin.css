@@ -244,18 +244,37 @@ body:has(.admin-shell) {
   gap: 14px;
 }
 
-.admin-upcoming li {
+.admin-upcoming-days {
   display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 14px;
-  padding-top: 14px;
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.admin-upcoming-day h3 {
+  font-size: 1.15rem;
+}
+
+.admin-upcoming > li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  padding: 10px 0;
   border-top: 1px solid var(--line);
+}
+
+.admin-upcoming > li:not(:has(img)) {
+  grid-template-columns: 1fr;
+}
+
+.admin-upcoming > li.is-reminder {
+  border-left: 3px solid #e0b15a;
+  padding-left: 10px;
 }
 
 .admin-upcoming img,
 .admin-thumb-empty {
-  width: 88px;
-  height: 88px;
+  width: 56px;
+  height: 56px;
   object-fit: cover;
   background: #0b1016;
   border: 1px solid var(--line);
@@ -263,7 +282,37 @@ body:has(.admin-shell) {
 
 .admin-upcoming h3,
 .admin-timeline h3 {
-  font-size: 1.25rem;
+  font-size: 1.05rem;
+}
+
+.admin-upcoming-slots {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.admin-upcoming-slots li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.admin-reminder,
+.admin-reminder-note {
+  color: #e0b15a;
+}
+
+.admin-plan-replace summary {
+  cursor: pointer;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.5rem;
+  color: var(--silver-bright);
 }
 
 .admin-caption {
@@ -314,14 +363,28 @@ body:has(.admin-shell) {
   .admin-posts li,
   .admin-manual-list li,
   .admin-top,
-  .admin-actions,
-  .admin-upcoming li {
+  .admin-actions {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .admin-upcoming li {
+  .admin-upcoming > li {
+    grid-template-columns: 48px 1fr;
+  }
+
+  .admin-upcoming > li:not(:has(img)) {
     grid-template-columns: 1fr;
+  }
+
+  .admin-upcoming-slots li {
+    flex-direction: row;
+    align-items: baseline;
+  }
+
+  .admin-upcoming img,
+  .admin-thumb-empty {
+    width: 48px;
+    height: 48px;
   }
 
   .admin-actions .btn {

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Sparkline } from "@/components/admin/Sparkline";
 import { DISPLAY_METRICS, formatMetric, metricValue, type PostMetric } from "@/lib/admin/metrics";
 import { platformLabel } from "@/lib/admin/config";
+import { captionWithoutTitle, formatPlanDate, groupUpcomingByDay } from "@/lib/admin/plan";
 
 type Snapshot = { date: string; metrics: PostMetric[] };
 
@@ -48,6 +49,7 @@ type FollowerCard = {
 type UpcomingItem = {
   id: string;
   source: "buffer" | "plan";
+  platform: string;
   platformLabel: string;
   dueAt: string;
   title: string;
@@ -58,6 +60,7 @@ type UpcomingItem = {
   status: string | null;
   url: string | null;
   isStory: boolean;
+  assetIds: string[];
 };
 
 type PlanRelease = {
@@ -298,7 +301,7 @@ export function AdminDashboard() {
       <header className="admin-top">
         <div>
           <p className="admin-kicker">Private</p>
-          <h1>Social analytics</h1>
+          <h1>Dashboard</h1>
           <p className="admin-muted">Last refresh: {data.lastRefreshLabel}</p>
         </div>
         <div className="admin-actions">
@@ -347,58 +350,78 @@ export function AdminDashboard() {
           {data.upcoming.length === 0 ? (
             <p className="admin-muted">No upcoming posts to show.</p>
           ) : (
-            <ul className="admin-upcoming">
-              {data.upcoming.map((item) => {
-                const open = Boolean(expanded[item.id]);
-                const preview = item.caption.length > 140 && !open ? `${item.caption.slice(0, 140)}…` : item.caption;
-                return (
-                  <li key={item.id}>
-                    {item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" /> : <div className="admin-thumb-empty" />}
-                    <div>
-                      <p className="admin-kicker">
-                        {item.platformLabel}
-                        {item.isStory ? " · Story" : ""}
-                      </p>
-                      <h3>{item.title}</h3>
-                      <p className="admin-muted">
-                        {new Intl.DateTimeFormat("en-US", {
-                          timeZone: "America/Los_Angeles",
-                          weekday: "short",
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                          timeZoneName: "short",
-                        }).format(new Date(item.dueAt))}
-                      </p>
-                      <p className="admin-muted">
-                        {item.publishMode === "automatic"
-                          ? "Publishes automatically"
-                          : item.publishMode === "reminder"
-                            ? "Reminder — finish by hand"
-                            : item.status || "Scheduled outside Buffer"}
-                      </p>
-                      {item.caption && item.caption !== item.title ? <p className="admin-caption">{preview}</p> : null}
-                      {item.caption.length > 140 ? (
-                        <button
-                          className="btn btn-ghost btn-small"
-                          type="button"
-                          onClick={() => setExpanded((current) => ({ ...current, [item.id]: !open }))}
-                        >
-                          {open ? "Show less" : "Show full caption"}
-                        </button>
-                      ) : null}
-                      {item.note ? <p className="admin-note">{item.note}</p> : null}
-                      {item.url ? (
-                        <a href={item.url} target="_blank" rel="noreferrer">
-                          Open
-                        </a>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="admin-upcoming-days">
+              {groupUpcomingByDay(data.upcoming).map((day) => (
+                <section key={day.day} className="admin-upcoming-day">
+                  <h3>{formatPlanDate(day.day)}</h3>
+                  <ul className="admin-upcoming">
+                    {day.groups.map((group) => {
+                      const open = Boolean(expanded[group.id]);
+                      const captions = group.posts.map((post) => post.caption);
+                      const sharedCaption = captions.every((caption) => caption === captions[0]) ? captions[0] : "";
+                      const previewSource = captionWithoutTitle(sharedCaption || group.posts[0]?.caption || "", group.title);
+                      const preview =
+                        previewSource.length > 110 && !open ? `${previewSource.slice(0, 110)}…` : previewSource;
+                      return (
+                        <li key={group.id} className={group.hasReminder ? "is-reminder" : ""}>
+                          {group.thumbnailUrl ? <img src={group.thumbnailUrl} alt="" /> : null}
+                          <div className={group.thumbnailUrl ? "" : "admin-upcoming-copy"}>
+                            <h3>{group.title}</h3>
+                            {preview ? <p className="admin-caption">{open && sharedCaption ? captionWithoutTitle(sharedCaption, group.title) : preview}</p> : null}
+                            <ul className="admin-upcoming-slots">
+                              {group.posts.map((post) => (
+                                <li key={post.id} className={post.publishMode === "reminder" ? "is-reminder" : ""}>
+                                  <span>{post.platformLabel}</span>
+                                  <span>
+                                    {new Intl.DateTimeFormat("en-US", {
+                                      timeZone: "America/Los_Angeles",
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                      timeZoneName: "short",
+                                    }).format(new Date(post.dueAt))}
+                                  </span>
+                                  <span className={post.publishMode === "reminder" ? "admin-reminder" : ""}>
+                                    {post.publishMode === "automatic"
+                                      ? "Automatic"
+                                      : post.publishMode === "reminder"
+                                        ? "Reminder — finish by hand"
+                                        : post.status || "Outside Buffer"}
+                                  </span>
+                                  {post.note ? <span className="admin-reminder-note">{post.note}</span> : null}
+                                  {post.url ? (
+                                    <a href={post.url} target="_blank" rel="noreferrer">
+                                      Open
+                                    </a>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                            {open && !sharedCaption
+                              ? group.posts.map((post) => (
+                                  <p key={`${post.id}-caption`} className="admin-caption">
+                                    <strong>{post.platformLabel}</strong>
+                                    {"\n"}
+                                    {post.caption || "No caption"}
+                                  </p>
+                                ))
+                              : null}
+                            {previewSource || !sharedCaption ? (
+                              <button
+                                className="btn btn-ghost btn-small"
+                                type="button"
+                                onClick={() => setExpanded((current) => ({ ...current, [group.id]: !open }))}
+                              >
+                                {open ? "Show less" : "Show full caption"}
+                              </button>
+                            ) : null}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
           )}
         </section>
       ) : null}
@@ -413,13 +436,13 @@ export function AdminDashboard() {
           ) : (
             <>
               <section className="admin-card">
-                <p className="admin-kicker">As of {data.plan.asOf}</p>
+                <p className="admin-kicker">As of {formatPlanDate(data.plan.asOf)}</p>
                 <h2>Release timeline</h2>
                 <ol className="admin-timeline">
                   {data.plan.releases.map((release) => (
                     <li key={`${release.date}-${release.title}`} className={`is-${release.state}`}>
                       <p className="admin-kicker">
-                        {release.date} · {release.type} · {release.state === "released" ? "Released" : release.state === "next" ? "Next" : "Upcoming"}
+                        {formatPlanDate(release.date)} · {release.type} · {release.state === "released" ? "Released" : release.state === "next" ? "Next" : "Upcoming"}
                       </p>
                       <h3>{release.title}</h3>
                       {release.upload ? <p>{release.upload}</p> : null}
@@ -449,8 +472,8 @@ export function AdminDashboard() {
               ))}
             </>
           )}
-          <section className="admin-card">
-            <h2>Replace plan</h2>
+          <details className="admin-card admin-plan-replace">
+            <summary>Replace plan</summary>
             <p className="admin-muted">Paste the plan JSON. A saved copy takes precedence over ADMIN_PLAN_JSON.</p>
             <form
               className="admin-buffer-form"
@@ -484,7 +507,7 @@ export function AdminDashboard() {
                 {planPending ? "Saving…" : "Save plan"}
               </button>
             </form>
-          </section>
+          </details>
         </section>
       ) : null}
 

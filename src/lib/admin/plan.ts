@@ -57,6 +57,16 @@ export type UpcomingItem = {
   status: string | null;
   url: string | null;
   isStory: boolean;
+  assetIds: string[];
+};
+
+export type UpcomingGroup = {
+  id: string;
+  day: string;
+  title: string;
+  thumbnailUrl: string | null;
+  posts: UpcomingItem[];
+  hasReminder: boolean;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -69,7 +79,7 @@ export function parsePlanJson(raw: string): AdminPlan {
   let text = trimmed;
   if (!trimmed.startsWith("{")) {
     try {
-      text = Buffer.from(trimmed, "base64").toString("utf8");
+      text = typeof Buffer !== "undefined" ? Buffer.from(trimmed, "base64").toString("utf8") : atob(trimmed);
     } catch {
       throw new Error("Plan value is neither JSON nor base64 JSON.");
     }
@@ -192,6 +202,7 @@ export function mergeUpcomingItems(
       status: null,
       url: null,
       isStory,
+      assetIds: post.assetIds,
     });
   }
 
@@ -213,10 +224,87 @@ export function mergeUpcomingItems(
       status: extra.status ?? null,
       url: extra.url ?? null,
       isStory,
+      assetIds: extra.bufferAssetId ? [extra.bufferAssetId] : [],
     });
   }
 
   return items.sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
+}
+
+export function pacificDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
+export function formatPlanDate(ymd: string): string {
+  const match = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return ymd;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12));
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export function captionWithoutTitle(caption: string, title: string): string {
+  const lines = caption.split("\n");
+  const first = lines.findIndex((line) => line.trim());
+  if (first >= 0 && lines[first].trim() === title.trim()) {
+    return lines.slice(first + 1).join("\n").trim();
+  }
+  return caption.trim() === title.trim() ? "" : caption.trim();
+}
+
+export function groupUpcomingByDay(items: UpcomingItem[]): Array<{ day: string; groups: UpcomingGroup[] }> {
+  const days = new Map<string, UpcomingItem[]>();
+  for (const item of items) {
+    const day = pacificDay(item.dueAt);
+    days.set(day, [...(days.get(day) ?? []), item]);
+  }
+
+  return [...days.entries()].map(([day, dayItems]) => {
+    const parent = dayItems.map((_, index) => index);
+    const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
+    const union = (a: number, b: number) => {
+      const left = find(a);
+      const right = find(b);
+      if (left !== right) parent[right] = left;
+    };
+
+    for (let i = 0; i < dayItems.length; i += 1) {
+      for (let j = i + 1; j < dayItems.length; j += 1) {
+        const shared = dayItems[i].assetIds.some((id) => dayItems[j].assetIds.includes(id));
+        if (shared) union(i, j);
+      }
+    }
+
+    const grouped = new Map<number, UpcomingItem[]>();
+    dayItems.forEach((item, index) => {
+      const root = find(index);
+      grouped.set(root, [...(grouped.get(root) ?? []), item]);
+    });
+
+    const groups = [...grouped.values()].map((posts) => {
+      const ordered = [...posts].sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
+      return {
+        id: ordered.map((post) => post.id).join(":"),
+        day,
+        title: ordered[0]?.title ?? "Scheduled post",
+        thumbnailUrl: ordered.find((post) => post.thumbnailUrl)?.thumbnailUrl ?? null,
+        posts: ordered,
+        hasReminder: ordered.some((post) => post.publishMode === "reminder" || Boolean(post.note)),
+      };
+    });
+
+    return { day, groups };
+  });
 }
 
 export function releaseState(date: string, today: string): "released" | "next" | "upcoming" {
