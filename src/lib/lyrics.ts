@@ -96,8 +96,6 @@ Like it knows my name
 Even shadows lose their bite
 When I stay the same
 
-[guitar solo]
-
 Let it fall, let it roar
 I’ve survived this war before
 The sky splits at the seam
@@ -113,19 +111,17 @@ I’m still standing tall`,
   },
   "tide-keeps-turning": {
     title: "Tide Keeps Turning",
-    text: `[Intro: ambient ocean textures, soft reverb guitar, no drums]
-
-[Verse 1: sparse, soft clean vocals, clean guitar, deep bass swell]
+    text: `[Verse 1]
 The shore keeps a quiet count
 Of everything I left behind
 Footprints filling, one by one
 Salt and silence on my mind
 
-[Pre-Chorus: rising synths, building tension, drums enter]
+[Pre-Chorus]
 Feel it gather
 Feel it rise
 
-[Chorus: soaring clean vocals, layered harmonies, dense guitars, punchy drums]
+[Chorus]
 Tide keeps turning
 Take me out
 Tide keeps turning
@@ -135,17 +131,17 @@ Am I carried
 Tide keeps turning
 Hold on, let go
 
-[Verse 2: syncopated djent riffs, industrial textures, urgent double-time vocals]
+[Verse 2]
 I built my wall against the sea
 And the sea just learned to wait
 Every crack became a door
 Every door became a gate
 
-[Pre-Chorus: rising synths, snare build, harsh vocal accents]
+[Pre-Chorus]
 Feel it gather
 Feel it rise
 
-[Chorus: massive, clean vocals with gang harmonies, harsh mid-low screams underneath, full band]
+[Chorus]
 Tide keeps turning
 Take me out
 Tide keeps turning
@@ -155,13 +151,13 @@ Am I carried
 Tide keeps turning
 Hold on, let go
 
-[Bridge: drums drop out, tremolo guitars, swelling synths, emotional clean vocals]
+[Bridge]
 If the moon decides the pull
 Who am I to call it wrong
 One more wave and I'm unmade
 Or one more wave and I belong
 
-[Breakdown: brutal, complex, low-tuned djent riff, double-kick, harsh mid-low screams]
+[Breakdown]
 Out and in
 Out and in
 Crash and break
@@ -171,7 +167,7 @@ Out and in
 Say my name
 Say it again
 
-[Final Chorus: explosive, layered clean and harsh vocals, full instrumentation, soaring synths, powerful drums, emotional peak]
+[Final Chorus]
 Tide keeps turning
 Take me out
 Tide keeps turning
@@ -179,9 +175,7 @@ Bring me back
 Am I leaving
 Am I carried
 Tide keeps turning
-Hold on, let go
-
-[Outro: instruments fade to ocean ambience and soft reverb guitar, no drums]`,
+Hold on, let go`,
   },
   "cut-the-signal": {
     title: "Cut the Signal",
