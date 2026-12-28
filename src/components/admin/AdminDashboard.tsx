@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Sparkline } from "@/components/admin/Sparkline";
 import { DISPLAY_METRICS, formatMetric, metricValue, type PostMetric } from "@/lib/admin/metrics";
 import { platformLabel } from "@/lib/admin/config";
+import { captionWithoutTitle, formatPlanDate, groupUpcomingByDay } from "@/lib/admin/plan";
 
 type Snapshot = { date: string; metrics: PostMetric[] };
 
@@ -45,6 +46,40 @@ type FollowerCard = {
   history: Array<{ date: string; count: number }>;
 };
 
+type UpcomingItem = {
+  id: string;
+  source: "buffer" | "plan";
+  platform: string;
+  platformLabel: string;
+  dueAt: string;
+  title: string;
+  caption: string;
+  note: string | null;
+  thumbnailUrl: string | null;
+  publishMode: "automatic" | "reminder" | "external";
+  status: string | null;
+  url: string | null;
+  isStory: boolean;
+  assetIds: string[];
+};
+
+type PlanRelease = {
+  date: string;
+  title: string;
+  type: string;
+  upload?: string;
+  pitch?: string;
+  notes?: string;
+  state: "released" | "next" | "upcoming";
+};
+
+type AdminPlanView = {
+  asOf: string;
+  releases: PlanRelease[];
+  albumTracks: string[];
+  sections: Array<{ title: string; items: string[] }>;
+};
+
 type DashboardData = {
   bufferConfigured: boolean;
   bufferConnected: boolean;
@@ -59,6 +94,13 @@ type DashboardData = {
   followers: FollowerCard[];
   followerRefreshLabel: string;
   followerRefreshError: string | null;
+  plan: AdminPlanView | null;
+  planSource: "dashboard" | "environment" | null;
+  planError: string | null;
+  upcoming: UpcomingItem[];
+  upcomingStale: boolean;
+  upcomingError: string | null;
+  upcomingRefreshLabel: string;
 };
 
 type SortKey = "publishedAt" | "platform" | "views" | "reactions" | "comments";
@@ -110,6 +152,10 @@ export function AdminDashboard() {
   const [followerPlatform, setFollowerPlatform] = useState<FollowerCard["platform"]>("instagram");
   const [followerCount, setFollowerCount] = useState("");
   const [followerPending, setFollowerPending] = useState(false);
+  const [tab, setTab] = useState<"analytics" | "upcoming" | "plan">("analytics");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [planDraft, setPlanDraft] = useState("");
+  const [planPending, setPlanPending] = useState(false);
 
   async function load() {
     const response = await fetch("/api/admin/dashboard");
@@ -255,7 +301,7 @@ export function AdminDashboard() {
       <header className="admin-top">
         <div>
           <p className="admin-kicker">Private</p>
-          <h1>Social analytics</h1>
+          <h1>Dashboard</h1>
           <p className="admin-muted">Last refresh: {data.lastRefreshLabel}</p>
         </div>
         <div className="admin-actions">
@@ -273,6 +319,200 @@ export function AdminDashboard() {
       {data.sampleData ? <p className="admin-note">Showing local sample data. This never loads in production.</p> : null}
       {data.followerRefreshError ? <p className="admin-error">{data.followerRefreshError}</p> : null}
 
+      <nav className="admin-tabs" aria-label="Admin sections">
+        {(
+          [
+            ["analytics", "Analytics"],
+            ["upcoming", "Upcoming"],
+            ["plan", "Plan"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className={tab === id ? "btn btn-small" : "btn btn-ghost btn-small"}
+            type="button"
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "upcoming" ? (
+        <section className="admin-card">
+          <h2>Upcoming posts</h2>
+          <p className="admin-muted">Times are Pacific. Last Buffer check: {data.upcomingRefreshLabel}</p>
+          {data.upcomingStale ? (
+            <p className="admin-error">
+              Upcoming posts may be stale{data.upcomingError ? `: ${data.upcomingError}` : ""}. Showing the last good list.
+            </p>
+          ) : null}
+          {data.upcoming.length === 0 ? (
+            <p className="admin-muted">No upcoming posts to show.</p>
+          ) : (
+            <div className="admin-upcoming-days">
+              {groupUpcomingByDay(data.upcoming).map((day) => (
+                <section key={day.day} className="admin-upcoming-day">
+                  <h3>{formatPlanDate(day.day)}</h3>
+                  <ul className="admin-upcoming">
+                    {day.groups.map((group) => {
+                      const open = Boolean(expanded[group.id]);
+                      const captions = group.posts.map((post) => post.caption);
+                      const sharedCaption = captions.every((caption) => caption === captions[0]) ? captions[0] : "";
+                      const previewSource = captionWithoutTitle(sharedCaption || group.posts[0]?.caption || "", group.title);
+                      const preview =
+                        previewSource.length > 110 && !open ? `${previewSource.slice(0, 110)}…` : previewSource;
+                      return (
+                        <li key={group.id} className={group.hasReminder ? "is-reminder" : ""}>
+                          {group.thumbnailUrl ? <img src={group.thumbnailUrl} alt="" /> : null}
+                          <div className={group.thumbnailUrl ? "" : "admin-upcoming-copy"}>
+                            <h3>{group.title}</h3>
+                            {preview ? <p className="admin-caption">{open && sharedCaption ? captionWithoutTitle(sharedCaption, group.title) : preview}</p> : null}
+                            <ul className="admin-upcoming-slots">
+                              {group.posts.map((post) => (
+                                <li key={post.id} className={post.publishMode === "reminder" ? "is-reminder" : ""}>
+                                  <span>{post.platformLabel}</span>
+                                  <span>
+                                    {new Intl.DateTimeFormat("en-US", {
+                                      timeZone: "America/Los_Angeles",
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                      timeZoneName: "short",
+                                    }).format(new Date(post.dueAt))}
+                                  </span>
+                                  <span className={post.publishMode === "reminder" ? "admin-reminder" : ""}>
+                                    {post.publishMode === "automatic"
+                                      ? "Automatic"
+                                      : post.publishMode === "reminder"
+                                        ? "Reminder — finish by hand"
+                                        : post.status || "Outside Buffer"}
+                                  </span>
+                                  {post.note ? <span className="admin-reminder-note">{post.note}</span> : null}
+                                  {post.url ? (
+                                    <a href={post.url} target="_blank" rel="noreferrer">
+                                      Open
+                                    </a>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                            {open && !sharedCaption
+                              ? group.posts.map((post) => (
+                                  <p key={`${post.id}-caption`} className="admin-caption">
+                                    <strong>{post.platformLabel}</strong>
+                                    {"\n"}
+                                    {post.caption || "No caption"}
+                                  </p>
+                                ))
+                              : null}
+                            {previewSource || !sharedCaption ? (
+                              <button
+                                className="btn btn-ghost btn-small"
+                                type="button"
+                                onClick={() => setExpanded((current) => ({ ...current, [group.id]: !open }))}
+                              >
+                                {open ? "Show less" : "Show full caption"}
+                              </button>
+                            ) : null}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {tab === "plan" ? (
+        <section className="admin-plan">
+          {!data.plan ? (
+            <section className="admin-card admin-empty">
+              <h2>No plan loaded</h2>
+              <p>{data.planError || "Set ADMIN_PLAN_JSON, or paste a plan below."}</p>
+            </section>
+          ) : (
+            <>
+              <section className="admin-card">
+                <p className="admin-kicker">As of {formatPlanDate(data.plan.asOf)}</p>
+                <h2>Release timeline</h2>
+                <ol className="admin-timeline">
+                  {data.plan.releases.map((release) => (
+                    <li key={`${release.date}-${release.title}`} className={`is-${release.state}`}>
+                      <p className="admin-kicker">
+                        {formatPlanDate(release.date)} · {release.type} · {release.state === "released" ? "Released" : release.state === "next" ? "Next" : "Upcoming"}
+                      </p>
+                      <h3>{release.title}</h3>
+                      {release.upload ? <p>{release.upload}</p> : null}
+                      {release.pitch ? <p className="admin-muted">{release.pitch}</p> : null}
+                      {release.notes ? <p className="admin-muted">{release.notes}</p> : null}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <section className="admin-card">
+                <h2>Album track order</h2>
+                <ol className="admin-tracks">
+                  {data.plan.albumTracks.map((track) => (
+                    <li key={track}>{track}</li>
+                  ))}
+                </ol>
+              </section>
+              {data.plan.sections.map((section) => (
+                <section key={section.title} className="admin-card">
+                  <h2>{section.title}</h2>
+                  <ul className="admin-plan-items">
+                    {section.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </>
+          )}
+          <details className="admin-card admin-plan-replace">
+            <summary>Replace plan</summary>
+            <p className="admin-muted">Paste the plan JSON. A saved copy takes precedence over ADMIN_PLAN_JSON.</p>
+            <form
+              className="admin-buffer-form"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setPlanPending(true);
+                setError("");
+                try {
+                  const response = await fetch("/api/admin/plan", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ raw: planDraft }),
+                  });
+                  const payload = (await response.json()) as { error?: string };
+                  if (!response.ok) {
+                    setError(payload.error || "Could not save that plan.");
+                    return;
+                  }
+                  setPlanDraft("");
+                  await load();
+                } finally {
+                  setPlanPending(false);
+                }
+              }}
+            >
+              <label>
+                Plan JSON
+                <textarea value={planDraft} onChange={(event) => setPlanDraft(event.target.value)} rows={8} required />
+              </label>
+              <button className="btn" type="submit" disabled={planPending}>
+                {planPending ? "Saving…" : "Save plan"}
+              </button>
+            </form>
+          </details>
+        </section>
+      ) : null}
+
+      {tab === "analytics" ? (
+      <>
       <section className="admin-followers">
         {data.followers.map((item) => (
           <article key={item.platform} className="admin-card">
@@ -573,6 +813,8 @@ export function AdminDashboard() {
           </ul>
         )}
       </section>
+      </>
+      ) : null}
     </div>
   );
 }
